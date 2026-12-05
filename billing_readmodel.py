@@ -15,7 +15,7 @@ import json
 import os
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
@@ -61,6 +61,19 @@ def month_start(today, months):
     return f'{index // 12:04d}-{index % 12 + 1:02d}'
 
 
+def _resolve_today(today):
+    """把 str / date / datetime / None 统一解析成 (datetime, date)。None 表示取当前 UTC 时间。"""
+    if isinstance(today, str):
+        today_dt = datetime.fromisoformat(today.replace('Z', '+00:00'))
+        return today_dt, today_dt.date()
+    if isinstance(today, datetime):
+        return today, today.date()
+    if isinstance(today, date):
+        return datetime(today.year, today.month, today.day, tzinfo=timezone.utc), today
+    today_dt = datetime.now(timezone.utc)
+    return today_dt, today_dt.date()
+
+
 def _connect_ro(db_path):
     from urllib.parse import quote
     conn = sqlite3.connect('file:' + quote(os.path.abspath(db_path), safe='/') + '?mode=ro', uri=True)
@@ -97,19 +110,7 @@ def _due_date_source(raw, due_date):
 
 def snapshot(db_path, months=1, detail_limit=20, today=None):
     """版本化账单快照（billing_snapshot CLI 的 data 部分，权威财务读模型契约 §4）。"""
-    from datetime import date
-    if isinstance(today, str):
-        today_dt = datetime.fromisoformat(today.replace('Z', '+00:00'))
-        today_date = today_dt.date()
-    elif isinstance(today, datetime):
-        today_dt = today
-        today_date = today.date()
-    elif isinstance(today, date):
-        today_dt = datetime(today.year, today.month, today.day, tzinfo=timezone.utc)
-        today_date = today
-    else:
-        today_dt = datetime.now(timezone.utc)
-        today_date = today_dt.date()
+    today_dt, today_date = _resolve_today(today)
 
     months = max(1, min(24, int(months)))
     detail_limit = max(0, min(100, int(detail_limit)))
@@ -348,14 +349,17 @@ def merchant_of(desc):
     return normalize_merchant(d)
 
 
-def trends(db_path, months=3, merchant=None, account=None):
+def trends(db_path, months=3, merchant=None, account=None, today=None):
     """商户/币种月度统计（billing_trends CLI 的 data 部分，契约 §6.2）。
 
     按 (merchant, month, currency) 聚合，debit 与 credit 分列且净额真正相消。
     未知收支方向与方向/符号冲突单独列示，不误计入支出或退款。
-    原币统计与折算比例按 (original_currency/currency) 币种对及月份分组。"""
-    today = datetime.now(timezone.utc)
-    start = month_start(today, months)
+    原币统计与折算比例按 (original_currency/currency) 币种对及月份分组。
+
+    today 与 snapshot() 语义一致：可传 str/date/datetime 固定统计窗口终点，
+    便于测试摆脱真实时钟。默认取当前 UTC 时间。"""
+    today_dt, _ = _resolve_today(today)
+    start = month_start(today_dt, months)
     conn = _connect_ro(db_path)
     try:
         params = [start]

@@ -159,10 +159,10 @@ class TestR2IdempotentMigrationAndReadOnlyZeroWrite(unittest.TestCase):
 
         os.chmod(self.db, 0o444)
         try:
-            snap = snapshot(self.db, months=3)
+            snap = snapshot(self.db, months=3, today='2026-10-20')
             self.assertEqual(snap['statement_count'], 1)
 
-            tr = trends(self.db, months=3)
+            tr = trends(self.db, months=3, today='2026-10-20')
             self.assertEqual(len(tr['merchants']), 1)
 
             events = sd.get_unacked_quality_events(self.db, limit=10)
@@ -380,7 +380,7 @@ class TestA3DirectionHandlingAndConflicts(unittest.TestCase):
         ]
         sd.save_statement_with_transactions(self.db, s, txns)
 
-        tr = trends(self.db, months=3, merchant='M1')
+        tr = trends(self.db, months=3, merchant='M1', today='2026-10-20')
         cny = tr['merchants'][0]['months'][0]['currencies'][0]
 
         # 核心断言：
@@ -436,7 +436,7 @@ class TestA4FxRatesDisaggregationAndAverages(unittest.TestCase):
         ]
         sd.save_statement_with_transactions(self.db, s, txns)
 
-        tr = trends(self.db, months=3, merchant='SAAS_TOOL')
+        tr = trends(self.db, months=3, merchant='SAAS_TOOL', today='2026-10-20')
         m = tr['merchants'][0]
 
         # 核心断言：
@@ -481,7 +481,7 @@ class TestA4FxRatesDisaggregationAndAverages(unittest.TestCase):
             )
         ])
 
-        tr = trends(self.db, months=3, merchant='GLOBAL_STORE')
+        tr = trends(self.db, months=3, merchant='GLOBAL_STORE', today='2026-10-20')
         m = tr['merchants'][0]
 
         # 核心断言：

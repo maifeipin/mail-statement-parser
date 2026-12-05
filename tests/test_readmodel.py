@@ -54,7 +54,7 @@ class TestSnapshot(unittest.TestCase):
         _mk_db(self)
 
     def test_totals_by_currency_direction(self):
-        snap = snapshot(self.db, months=6)
+        snap = snapshot(self.db, months=6, today='2026-10-20')
         totals = {(t['currency'], t['direction']): t for t in snap['transaction_totals']}
         self.assertEqual(totals[('CNY', 'debit')]['amount'], '121.93')
         self.assertEqual(totals[('CNY', 'credit')]['amount'], '-30.00')   # 退款独立列示
@@ -62,30 +62,30 @@ class TestSnapshot(unittest.TestCase):
         self.assertEqual(snap['transaction_count'], 3)
 
     def test_unknown_original_currency_counted_not_guessed(self):
-        snap = snapshot(self.db, months=6)
+        snap = snapshot(self.db, months=6, today='2026-10-20')
         # 仅 GOOGLE*CHATGPT 一笔有原币金额但无币种证据（USD 那笔有证据）
         self.assertEqual(snap['unknown_currency_original_amounts'], 1)
-        tr = trends(self.db, months=6, merchant='GOOGLE*CHATGPT')
+        tr = trends(self.db, months=6, merchant='GOOGLE*CHATGPT', today='2026-10-20')
         m = tr['merchants'][0]
         self.assertIsNone(m['avg_fx_rate_sample'])      # 不能猜 JPY → 不计算折算比例
         self.assertEqual(m['months'][0]['currencies'][0]['debit_amount'], '121.93')
 
     def test_fx_rate_computed_only_with_evidence(self):
         _mk_db(self, with_fx_evidence=True)
-        tr = trends(self.db, months=6, merchant='GOOGLE*CHATGPT')
+        tr = trends(self.db, months=6, merchant='GOOGLE*CHATGPT', today='2026-10-20')
         m = tr['merchants'][0]
         self.assertEqual(Decimal(m['avg_fx_rate_sample']), Decimal('0.042633'))
         self.assertIn('实际折算比例', m['fx_rate_note'])
 
     def test_balances_present(self):
-        snap = snapshot(self.db, months=6)
+        snap = snapshot(self.db, months=6, today='2026-10-20')
         st = snap['statements'][0]
         self.assertEqual(st['balances'][0]['currency'], 'UNKNOWN')
         self.assertEqual(st['balances'][0]['total_due'], '500.00')
 
     def test_credit_net_not_double_negated(self):
         # amount 自带符号（credit 为负），净额 = 直接求和：121.93 - 30 + 70(CNY 之外不混)
-        tr = trends(self.db, months=6, merchant='某商店退款')
+        tr = trends(self.db, months=6, merchant='某商店退款', today='2026-10-20')
         cur = tr['merchants'][0]['months'][0]['currencies'][0]
         self.assertEqual(cur['credit_amount'], '-30.00')
         self.assertEqual(cur['net'], '-30.00')
@@ -105,12 +105,12 @@ class TestCoverageGapInReadmodel(unittest.TestCase):
                     statement_month='2026-07', total_due='100.00')
         sd.save_statement_with_transactions(db, StatementRecord(**base), [])
         # 只有 2026-07 一期：从首期到上个完整月无跳月（单期不产生缺口）
-        snap = snapshot(db, months=12)
+        snap = snapshot(db, months=12, today='2026-10-20')
         self.assertEqual(snap['coverage_gaps'], [])
         # 加 2026-09 一期（跳过 2026-08）→ 2026-08 为缺口，且缺月不补零
         base2 = dict(base, uid='U2', message_id='<b@x>', statement_month='2026-09', email_date='2026-09-10')
         sd.save_statement_with_transactions(db, StatementRecord(**base2), [])
-        snap2 = snapshot(db, months=12)
+        snap2 = snapshot(db, months=12, today='2026-10-20')
         self.assertIn({'account': '163box', 'bank': 'CMB', 'missing_month': '2026-08'},
                       snap2['coverage_gaps'])
         months_seen = {s['month'] for s in snap2['statements']}
